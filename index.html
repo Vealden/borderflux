@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Borderflux</title>
+<meta name="claude:search" content="Borderflux is a history and geography guessing game. A blank map plays a state's border changes as a short animation, and the player stops it as early as possible to name the state. It has five-map games at four difficulty levels, an endless mode with lives, a find-the-year mode, challenge codes, a personal score board, a daily map, an atlas of finished timelines, and hints for year, capital and neighbours. Blue sea, white land and red territory; similar in spirit to Worldle or GeoGuessr.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<style>
+/* School wall map: cobalt sea, white land, one red state. Same palette in both themes. */
+:root{color-scheme:light;--sea:#2746c7;--deep:#1a319b;--land:#f3f4fc;--red:#f2402f;--redink:#c4281a;--gold:#ffc91f;--ink:#0d1742;--soft:#4c5682;--line:#cdd4f0}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--sea)}
+body{margin:0;background:var(--sea);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+h1,h2{font-stretch:125%;font-weight:850;line-height:1.05;letter-spacing:-.01em}
+button{font:inherit;font-weight:700;color:inherit;border:0;background:none;cursor:pointer;min-height:44px;padding:0 18px;border-radius:4px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.primary{background:var(--red);color:#fff}.primary:hover{background:#d93323}
+.dark{background:var(--ink);color:#fff}.dark:hover{background:#1d2b66}
+.plain{background:#e3e7f9}.plain:hover{background:var(--line)}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{display:grid;grid-template:"side map" minmax(max(560px,92svh),auto)/minmax(330px,40%) 1fr}
+#side{grid-area:side;background:var(--red);color:#fff;padding:clamp(20px,4vw,56px);display:flex;flex-direction:column;justify-content:space-between;gap:28px}
+#side h1{font-size:clamp(34px,4.4vw,60px);letter-spacing:-.025em}
+#side .lead{font-size:clamp(18px,1.7vw,22px);line-height:1.35;font-weight:600;max-width:26em;margin-top:16px}
+#side .go{display:grid;gap:10px;max-width:380px}
+#side .go button{min-height:56px;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:18px}
+#side .go small{font-weight:500;font-size:14px;text-align:right}
+#side .light{background:#fff;color:var(--ink)}#side .light:hover{background:#ffe9e6}
+#side .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#side .two button{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;padding-block:8px;font-size:17px;line-height:1.3}
+#side .two small{text-align:left}
+#cform{display:flex;gap:8px;max-width:380px;flex-wrap:wrap}
+#cform input{flex:1 1 180px;height:auto;width:auto;min-height:48px;font:inherit;font-size:17px;font-weight:700;padding:0 12px;border:0;border-radius:4px;color:var(--ink);background:#fff;text-transform:uppercase}
+#cform input::placeholder{text-transform:none;font-weight:500;color:#6a739c}
+#cmsg{flex-basis:100%;font-weight:600;font-size:15px}
+#ctog{padding:0;text-decoration:underline;text-underline-offset:4px;font-size:15px}
+#side label{display:flex;gap:12px;align-items:center;min-height:44px;font-weight:600;cursor:pointer;font-size:15px}
+#side input{width:22px;height:22px;accent-color:var(--ink);flex:none}
+#stage{grid-area:map;position:relative;background:var(--sea);overflow:hidden}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tease{position:absolute;right:20px;bottom:18px;color:#fff;font-weight:700;font-size:17px;background:var(--deep);padding:8px 14px;border-radius:4px}
+#top,#dock,#hints,#zoom,#when{display:none}
+#side fieldset{border:0;padding:0;margin:0 0 12px;max-width:380px}
+#side legend{font-weight:700;padding:0;margin-bottom:6px}
+#lv{display:grid;grid-template-columns:repeat(4,1fr);background:#a82216;border-radius:4px;padding:4px;gap:4px}
+#side #lv label{position:relative;justify-content:center;font-size:15px;font-weight:700;border-radius:3px}
+#lv input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#lv label:has(:checked){background:var(--gold);color:var(--ink)}
+#lv label:has(:focus-visible){outline:3px solid #fff;outline-offset:2px}
+#lvt{font-size:15px;font-weight:500;margin-top:6px;min-height:1.5em}
+@media(max-width:700px){#side fieldset{max-width:none}#app{grid-template:"map" 38svh "side" auto/1fr}#side{padding:24px 18px 30px;gap:22px}#side .go{max-width:none}}
+
+/* Playing */
+.playing #app{grid-template:"top" auto "map" minmax(0,1fr) "dock" auto/1fr;height:100dvh}
+.playing #side,.playing #more,.playing #tease{display:none}
+.playing #map{touch-action:none;cursor:grab}
+.playing #top{grid-area:top;display:flex;align-items:center;gap:6px 18px;background:var(--ink);color:#fff;padding:4px 16px}
+#top .home{font-stretch:125%;font-weight:850;font-size:18px;padding:0;margin-right:auto}
+#top b{font-variant-numeric:tabular-nums}
+#top .snd{padding:0 6px;font-weight:600;font-size:14px}
+.playing #hints{position:absolute;align-items:flex-start;left:14px;top:14px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100% - 76px);list-style:none;margin:0;padding:0}
+#hints li{background:var(--deep);color:#cbd5ff;border-radius:4px;padding:6px 12px;font-size:14px;font-weight:600;line-height:1.3}
+#hints li.on{background:var(--gold);color:var(--ink);padding:8px 16px 10px;font-size:15px}
+#hints li b{display:block;font-size:30px;line-height:1.05;font-weight:850;font-stretch:110%;font-variant-numeric:tabular-nums}
+#hints li.new{animation:land .5s 1.9s backwards}@keyframes land{0%{opacity:0;transform:scale(1.7)}60%{opacity:1;transform:scale(.94)}}
+/* A new hint opens big, in the middle of the map */
+#reveal{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:3;padding:16px}
+#reveal div{background:var(--gold);padding:18px clamp(20px,4vw,44px) 22px;border-radius:6px;text-align:center;animation:pop 2.2s both;max-width:100%}
+#reveal p{font-weight:700;font-size:clamp(16px,2vw,20px)}
+#reveal p.no{color:#a01d10}
+#reveal b{display:block;font-weight:900;font-stretch:125%;font-size:clamp(34px,7vw,76px);line-height:1.02;letter-spacing:-.02em;margin-top:6px;overflow-wrap:anywhere}
+@keyframes pop{0%{opacity:0;transform:scale(.6)}9%{opacity:1;transform:scale(1.07)}14%,84%{opacity:1;transform:none}100%{opacity:0;transform:translate(-30%,-34%) scale(.3)}}
+#stage.miss::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 12px var(--red);animation:fade .9s both;pointer-events:none}
+@keyframes fade{to{opacity:0}}
+/* Fast answers */
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+#cheer{position:absolute;inset:0;z-index:5;display:grid;place-content:center;text-align:center;padding:16px;cursor:pointer;color:var(--ink)}
+#cheer.fast{background:rgba(13,23,66,.82);color:#fff;animation:in .2s both}@keyframes in{from{opacity:0}}
+#cheer div{animation:slam .5s cubic-bezier(.2,1.5,.4,1) both}@keyframes slam{from{opacity:0;transform:scale(2.4)}}
+#cheer:not(.fast) div{background:#fff;padding:14px 34px 20px;border-radius:6px}
+#cheer h2{font-size:clamp(26px,5vw,54px)}
+#cheer b{display:block;font-weight:900;font-stretch:125%;font-size:clamp(64px,15vw,168px);line-height:.95;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin:8px 0 10px}
+#cheer:not(.fast) b{font-size:clamp(48px,8vw,84px)}
+#cheer.fast b{color:var(--gold)}
+#cheer p{font-weight:700;font-size:clamp(17px,2.2vw,24px)}
+.playing #zoom{position:absolute;right:14px;top:14px;display:grid;gap:4px}
+#zoom button{width:44px;padding:0;background:var(--deep);color:#fff;font-size:22px;line-height:1}
+#zoom button:hover{background:var(--ink)}#zoom svg{display:block;margin:auto}
+.film #when{position:absolute;left:14px;bottom:14px;display:block;background:#fff;padding:10px 16px 12px;border-radius:4px;max-width:min(430px,calc(100% - 28px))}
+#when b{display:block;font-stretch:125%;font-weight:850;font-size:clamp(28px,4vw,42px);line-height:1;font-variant-numeric:tabular-nums}
+#when span{display:block;font-weight:600;margin-top:5px;line-height:1.3}
+.film #hints{display:none}
+
+.playing #dock{grid-area:dock;display:block;background:#fff;padding:12px 16px 14px}
+#dock>*{max-width:1080px;margin-inline:auto}
+#meter{display:flex;gap:16px;align-items:center}
+#pts{flex:none;width:6em;line-height:1}
+#pts b{display:block;font-stretch:110%;font-weight:850;font-size:36px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#pts span{font-size:14px;font-weight:600;color:var(--soft)}
+#track{position:relative;flex:1;height:52px}
+/* The scrubber is a wedge: its height is the points left at that moment */
+#wedge{position:absolute;inset:4px 0;clip-path:polygon(0 0,100% 78%,100% 100%,0 100%);background:var(--gold)}
+#spent{position:absolute;inset:0 auto 0 0;background:var(--line);width:0}
+#done{position:absolute;inset:0 auto 0 0;background:var(--red);width:0}
+.film #wedge{clip-path:none;inset:20px 0;border-radius:6px;overflow:hidden;background:var(--line)}
+#head{position:absolute;top:-2px;bottom:-2px;width:6px;margin-left:-3px;background:var(--ink);border-radius:3px;pointer-events:none}
+#bar{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+#track:focus-within{outline:3px solid var(--sea);outline-offset:4px;border-radius:2px}
+#act{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#stop{flex:1;min-height:56px;font-size:20px}
+#guess{display:flex;gap:10px;flex:1 1 320px;position:relative}
+#guess input{flex:1;font:inherit;font-size:18px;font-weight:600;min-height:52px;padding:0 14px;border:2px solid var(--ink);border-radius:4px;color:var(--ink);background:#fff}
+#guess input::placeholder{color:#6a739c;font-weight:500}
+#guess button{min-height:52px}
+#list{position:absolute;left:0;right:0;bottom:calc(100% + 6px);margin:0;padding:6px;list-style:none;background:#fff;border:2px solid var(--ink);border-radius:4px;max-height:min(270px,38svh);overflow:auto;z-index:5}
+#list li{padding:10px 12px;font-weight:600;cursor:pointer;border-radius:2px}
+#list li[aria-selected=true],#list li:hover{background:var(--gold)}
+#yact{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 20px;align-items:center}
+#yact h2{font-size:clamp(20px,2.6vw,28px)}
+#yv{font-stretch:125%;font-weight:850;font-size:clamp(34px,5vw,52px);line-height:1;font-variant-numeric:tabular-nums;text-align:right}
+#yr{grid-column:1/-1}
+#yr input{width:100%;height:44px;margin:0;accent-color:var(--red);cursor:ew-resize;display:block}
+#yr div{display:flex;justify-content:space-between;font-size:14px;font-weight:600;color:var(--soft);margin-top:-4px}
+#yb{grid-column:1/-1;display:flex;gap:8px;margin-top:4px}
+#yb button{padding:0 14px;min-height:52px}#yb .primary{flex:1;font-size:19px}
+#mk{position:absolute;top:-4px;bottom:-4px;width:0;border-left:3px dashed var(--ink);pointer-events:none}
+#mk span{position:absolute;top:-8px;left:6px;font-size:13px;font-weight:700;white-space:nowrap;background:var(--gold);padding:1px 7px;border-radius:3px}
+#mk.r span{left:auto;right:9px}
+#life{letter-spacing:.08em;color:var(--gold);font-size:18px}
+#msg{min-height:1.5em;margin-top:8px;font-weight:600;color:var(--soft)}
+#msg.bad{color:var(--redink)}
+.shake{animation:sh .35s}@keyframes sh{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+#out{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 24px;align-items:end;margin-top:8px}
+#out h2{font-size:clamp(24px,3.4vw,36px)}
+#out p{max-width:66ch;font-size:15px}
+#out .sum{font-weight:700;margin-bottom:4px}
+#out .btns{display:flex;gap:10px}
+@media(max-width:700px){#out{grid-template-columns:1fr}#out .btns button{flex:1}#pts b{font-size:26px}#pts{width:5em}#meter{gap:10px}#top .opt{display:none}#top{font-size:14px;gap:12px;padding-inline:14px}#top .home{font-size:16px}#top>*{white-space:nowrap}#guess{flex-basis:100%}#act .side{flex:1}
+ #hints li{padding:5px 9px;font-size:13px}#hints li.on{padding:6px 12px 8px;font-size:14px}#hints li b{font-size:23px}}
+</style>
+<div id="app">
+  <header id="top">
+    <button class="home" id="quit" aria-label="Borderflux, back to the start page">Borderflux</button>
+    <span id="rnd"></span><span id="life"></span><span class="opt" id="strk"></span><span id="tot"></span>
+    <button class="snd" id="snd" aria-pressed="true">Sound on</button>
+  </header>
+  <section id="side">
+    <div>
+      <h1>Borderflux</h1>
+      <p class="lead">Watch a state grow, shrink and break apart on a blank map. Stop the clock as early as you dare and name it.</p>
+    </div>
+    <div>
+      <fieldset><legend>Difficulty</legend>
+        <div id="lv"><label><input type="radio" name="lv" value="easy">Easy</label><label><input type="radio" name="lv" value="medium">Medium</label><label><input type="radio" name="lv" value="hard">Hard</label><label><input type="radio" name="lv" value="mixed">Mixed</label></div>
+        <p id="lvt"></p></fieldset>
+      <div class="go">
+        <button class="light" id="b5">Play five maps <small id="best"></small></button>
+        <div class="two"><button class="light" id="be">Endless <small id="esub"></small></button><button class="light" id="by">Find the year <small id="ysub"></small></button></div>
+        <button class="dark" id="bd">Daily map <small id="dsub"></small></button>
+      </div>
+      <label><input type="checkbox" id="bare"> Hide the coastline, for 1.5 times the points</label>
+      <button id="ctog" aria-expanded="false" aria-controls="cform">I have a challenge code</button>
+      <form id="cform" hidden autocomplete="off"><input id="cin" type="text" placeholder="XXXX-XXXX-XXXX" aria-label="Challenge code" spellcheck="false"><button class="dark">Accept</button><p id="cmsg" role="status"></p></form>
+    </div>
+  </section>
+  <section id="stage" aria-label="Map">
+    <canvas id="map"></canvas>
+    <div id="tease">Can you name this one?</div>
+    <ul id="hints"></ul>
+    <div id="reveal" hidden></div><canvas id="fx" hidden></canvas>
+    <div id="cheer" hidden><div><h2></h2><b></b><p></p></div></div>
+    <div id="when"><b></b><span></span></div>
+    <div id="zoom">
+      <button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button>
+      <button id="zr" aria-label="Recentre the map"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10" cy="10" r="5"/><path d="M10 0v5M10 15v5M0 10h5M15 10h5"/></svg></button>
+    </div>
+  </section>
+  <section id="dock">
+    <div id="meter">
+      <div id="pts"><b>1000</b><span>points left</span></div>
+      <div id="track"><div id="wedge"><div id="spent"></div><div id="done"></div></div><div id="head"></div><div id="mk" hidden><span>Your guess</span></div>
+        <input type="range" id="bar" min="0" max="1000" value="0" aria-label="Timeline. Drag back to rewind."></div>
+    </div>
+    <div id="act">
+      <button class="primary" id="stop">Stop and guess</button>
+      <form id="guess" hidden autocomplete="off">
+        <ul id="list" role="listbox" hidden></ul>
+        <input id="inp" type="text" placeholder="Type a state" aria-label="Your guess" role="combobox" aria-expanded="false" aria-controls="list" spellcheck="false">
+        <button class="primary">Guess</button>
+      </form>
+      <button class="plain side" id="resume" hidden>Keep watching</button>
+      <button class="plain side" id="skip" hidden>Give up</button>
+    </div>
+    <form id="yact" hidden>
+      <h2 id="yq"></h2><output id="yv" for="ys"></output>
+      <div id="yr"><input type="range" id="ys" step="1" aria-label="Year"><div><span id="y0"></span><span id="y1"></span></div></div>
+      <div id="yb"><button type="button" class="plain" data-d="-10" aria-label="10 years earlier">−10</button><button type="button" class="plain" data-d="-1" aria-label="1 year earlier">−1</button><button class="primary">Lock in</button><button type="button" class="plain" data-d="1" aria-label="1 year later">+1</button><button type="button" class="plain" data-d="10" aria-label="10 years later">+10</button></div>
+    </form>
+    <p id="msg" role="status"></p>
+    <div id="out" hidden><div><h2></h2><p class="sum"></p><p class="fact"></p></div><div class="btns"></div></div>
+  </section>
+</div>
+
+<style>
+#more{background:#fff}
+#more>section,#more footer{padding:clamp(36px,6vw,72px) max(18px,calc(50vw - 600px))}
+#more h2{font-size:clamp(28px,3.6vw,42px);margin-bottom:22px}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:26px 40px}
+.how h3{font-size:20px;font-weight:800;margin-bottom:4px}
+.how p{max-width:42ch}
+#more .atl{background:var(--gold)}
+#more .brd{background:var(--deep);color:#fff}
+.fig{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:20px 32px;margin-bottom:36px}
+.fig b{display:block;font-stretch:120%;font-weight:850;font-size:clamp(36px,4.6vw,56px);line-height:1.05;color:var(--gold);font-variant-numeric:tabular-nums}
+.fig span{display:block;font-weight:700}.fig small{font-size:14px;color:#cbd5ff}
+.cols{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:36px 56px}
+.brd h3{font-size:20px;font-weight:800;margin-bottom:12px}
+#bt{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#bt button{background:#2746c7;padding:0 14px;font-size:15px}#bt [aria-pressed=true]{background:var(--gold);color:var(--ink)}
+.brd ol,.brd ul{list-style:none;margin:0;padding:0}
+#top10 li{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid #3d57c4;font-weight:600}
+#top10 b{font-size:20px;font-weight:850;font-variant-numeric:tabular-nums}
+#top10 small,#top10 i{font-style:normal;font-size:14px;color:#cbd5ff;font-weight:500}
+#days{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:92px;margin-bottom:6px!important}
+#days li{background:#2746c7;border-radius:2px;min-height:6px}#days li.on{background:var(--gold)}
+#miss li{padding:7px 0;font-weight:600}
+#miss div{height:10px;background:#2746c7;border-radius:2px;margin-top:4px}#miss u{display:block;height:100%;background:var(--red);border-radius:2px}
+.brd .note{color:#cbd5ff;font-size:15px}
+@media(max-width:700px){.cols{grid-template-columns:1fr}.fig{grid-template-columns:1fr 1fr}}
+#tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,45%),1fr));gap:14px}
+#tiles button{padding:0;text-align:left;background:var(--sea);color:#fff;overflow:hidden;display:flex;flex-direction:column}
+#left{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:20px 0 0}
+#left li{width:52px;height:44px;display:grid;place-items:center;background:var(--sea);color:#fff;font-weight:850;font-size:20px;border-radius:4px}
+#tiles canvas{width:100%;aspect-ratio:4/3;display:block}
+#tiles span{padding:10px 12px 12px;background:var(--ink);width:100%;line-height:1.3;flex:1}
+#tiles small{display:block;font-weight:500;color:#cbd5ff;font-size:14px}
+#more footer{background:var(--ink);color:#dfe5ff;font-size:15px;padding-block:32px}
+#more footer p{max-width:80ch}#more footer a{color:#fff}
+/* End of game */
+#end{position:fixed;inset:0;background:var(--gold);overflow:auto;padding:clamp(20px,5vw,60px) max(18px,calc(50vw - 460px));z-index:9}
+#end h2{font-size:clamp(30px,5vw,52px)}
+#end .big{font-stretch:125%;font-weight:850;font-size:clamp(56px,11vw,120px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:14px 0 4px}
+#cbox{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;background:#fff;padding:14px 18px;border-radius:4px;margin-top:22px}
+#cbox p{font-weight:600;flex:1 1 200px}#cbox b{font-size:21px;font-weight:850;font-stretch:110%;user-select:all;letter-spacing:.02em}
+#end .sub{font-weight:700;font-size:18px}
+#rows{list-style:none;margin:26px 0;padding:0;border-top:2px solid var(--ink)}
+#rows li{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) 4em;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid #a88200;font-weight:700}
+#rows em{font-style:normal;font-size:13px;background:var(--ink);color:var(--gold);padding:2px 8px;border-radius:3px;white-space:nowrap}
+#rows i{display:block;height:14px;background:#e0ab00;border-radius:2px;overflow:hidden}
+#rows i u{display:block;height:100%;background:var(--red)}
+#rows span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+#end .btns{display:flex;flex-wrap:wrap;gap:10px}
+#end .plain{background:#fff}
+</style>
+<main id="more">
+  <section>
+    <h2>How a round works</h2>
+    <div class="how">
+      <div><h3>Watch</h3><p>One state appears in red on an unmarked map. Its whole history plays in 18 seconds. New land flashes yellow and lost land fades.</p></div>
+      <div><h3>Stop</h3><p>Points drain from 1,000 to 200 as you watch. Name it within four seconds, on the first try, for a lightning find. Dragging the bar back is free.</p></div>
+      <div><h3>Name it</h3><p>Each wrong guess takes a quarter of the points and opens a hint: the year, then the capital, then the neighbours. The fourth ends the round.</p></div>
+      <div><h3>Keep a streak</h3><p>Name states on the first try, one after another, and each adds 50 more bonus points than the last, up to 200.</p></div>
+    </div>
+    <h2 style="margin-top:56px">More ways to play</h2>
+    <div class="how">
+      <div><h3>Endless</h3><p>You have three lives, and each map runs faster than the one before. A missed map costs a life. A lightning find wins one back.</p></div>
+      <div><h3>Find the year</h3><p>You are told the state and shown one moment, with its neighbours. Pick the year. The closer you are, the more points you get, up to 1,000.</p></div>
+      <div><h3>Daily map</h3><p>Everyone gets the same map, once a day. Play every day to build a streak; you don’t have to win to keep it.</p></div>
+      <div><h3>Challenge</h3><p>Each finished five-map game has a code. A friend who enters it plays the same maps in the same order, with your score to beat.</p></div>
+    </div>
+  </section>
+  <section class="brd">
+    <h2>Your scores</h2>
+    <p id="nob" class="note">Finish a game and your results appear here. They are kept in this browser only.</p>
+    <div id="board">
+      <div class="fig" id="fig"></div>
+      <div class="cols">
+        <div><h3>Best games</h3><div id="bt"></div><ol id="top10"></ol></div>
+        <div><h3>Daily map, last 14 days</h3><ul id="days"></ul><p class="note" id="dnote" style="margin-bottom:30px"></p><h3>States you miss most</h3><ul id="miss"></ul></div>
+      </div>
+    </div>
+  </section>
+  <section class="atl">
+    <h2>Your atlas</h2>
+    <p id="atxt" style="margin-bottom:20px;max-width:60ch"></p>
+    <div id="tiles"></div>
+    <ul id="left" aria-hidden="true"></ul>
+  </section>
+  <footer><p>Borders come from <a href="https://github.com/Seshat-Global-History-Databank/cliopatria">Cliopatria</a> by the Seshat Global History Databank (CC BY 4.0), simplified, regrouped and relabelled for this game. Coastlines are modern, from Natural Earth. Historical borders are estimates, and scholars disagree about many of them.</p></footer>
+</main>
+<div id="end" hidden role="dialog" aria-label="Final score"><h2></h2><p class="big"></p><p class="sub"></p><div id="cbox"><p>Challenge a friend with these maps</p><b id="code"></b><button class="dark" id="csend">Copy challenge</button></div><ul id="rows"></ul><div class="btns"><button class="dark" id="again">Play five more</button><button class="plain" id="share">Copy result</button><button class="plain" id="ehome">Back to start</button></div></div>
+
+<script src="states.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
